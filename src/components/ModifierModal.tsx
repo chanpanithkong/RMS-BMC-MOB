@@ -1,8 +1,11 @@
+'use client';
+
 import { useEffect, useState } from 'react';
 import { Check, Minus, Plus, X } from 'lucide-react';
 import {
   CourseType,
   MenuItem,
+  MenuVariantOption,
   ModifierOption,
   OrderLineItem,
 } from '../types/pos';
@@ -31,6 +34,7 @@ export function ModifierModal({
   onConfirm,
   onClose,
 }: ModifierModalProps) {
+  const [selectedVariant, setSelectedVariant] = useState<MenuVariantOption | null>(null);
   const [selectedByGroup, setSelectedByGroup] = useState<
     Record<string, ModifierOption[]>
   >({});
@@ -42,10 +46,12 @@ export function ModifierModal({
 
   useEffect(() => {
     if (!item) return;
+    setSelectedVariant(item.variants?.[0] ?? null);
     const defaults: Record<string, ModifierOption[]> = {};
     item.modifierGroups?.forEach((group) => {
       if (group.required && group.options.length > 0) {
-        defaults[group.id] = [group.options[0]];
+        const minCount = Math.max(1, group.minSelect ?? 1);
+        defaults[group.id] = group.options.slice(0, minCount);
       } else {
         defaults[group.id] = [];
       }
@@ -60,17 +66,24 @@ export function ModifierModal({
 
   if (!item) return null;
 
+  const basePrice = selectedVariant ? selectedVariant.price : item.price;
   const selectedModifiers = Object.values(selectedByGroup).flat();
   const modifiersDelta = selectedModifiers.reduce(
     (sum, opt) => sum + opt.priceDelta,
     0,
   );
-  const unitPrice = Math.max(0, item.price + modifiersDelta);
+  const unitPrice = Math.max(0, basePrice + modifiersDelta);
   const lineTotal = unitPrice * quantity;
+
+  const missingRequiredGroup = item.modifierGroups?.find((group) => {
+    const minReq = group.minSelect ?? (group.required ? 1 : 0);
+    return (selectedByGroup[group.id]?.length ?? 0) < minReq;
+  });
 
   const toggleOption = (
     groupId: string,
     multiSelect: boolean,
+    maxSelect: number | undefined,
     option: ModifierOption,
   ) => {
     setSelectedByGroup((prev) => {
@@ -79,11 +92,21 @@ export function ModifierModal({
         return { ...prev, [groupId]: [option] };
       }
       const exists = current.some((o) => o.id === option.id);
+      if (exists) {
+        return {
+          ...prev,
+          [groupId]: current.filter((o) => o.id !== option.id),
+        };
+      }
+      if (maxSelect && current.length >= maxSelect) {
+        return {
+          ...prev,
+          [groupId]: [...current.slice(1), option],
+        };
+      }
       return {
         ...prev,
-        [groupId]: exists
-          ? current.filter((o) => o.id !== option.id)
-          : [...current, option],
+        [groupId]: [...current, option],
       };
     });
   };
@@ -97,9 +120,16 @@ export function ModifierModal({
   };
 
   const handleConfirm = () => {
+    if (missingRequiredGroup) return;
+    const displayName =
+      selectedVariant && selectedVariant.name !== 'Regular'
+        ? `${item.name} (${selectedVariant.name})`
+        : item.name;
     onConfirm({
       menuItemId: item.id,
-      name: item.name,
+      variantId: selectedVariant?.id ?? item.variantId,
+      variantName: selectedVariant?.name,
+      name: displayName,
       unitPrice,
       quantity,
       course,
@@ -127,7 +157,8 @@ export function ModifierModal({
         <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-zinc-200">
           <div>
             <p className="text-xs text-zinc-500 font-mono tabular-nums">
-              {item.sku} · {item.category} · {item.prepMinutes} min prep
+              {item.sku} · {item.category}
+              {item.stationCode ? ` · Station ${item.stationCode}` : ''}
             </p>
             <h2
               id="modifier-modal-title"
@@ -147,6 +178,44 @@ export function ModifierModal({
         </div>
 
         <div className="overflow-y-auto px-6 py-5 space-y-6">
+          {item.variants && item.variants.length > 1 && (
+            <div>
+              <div className="flex items-baseline justify-between mb-2.5">
+                <h3 className="text-sm font-semibold text-zinc-900">
+                  Portion / Variant
+                </h3>
+                <span className="text-xs text-zinc-500">Required · Choose 1</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {item.variants.map((variant) => {
+                  const isSelected = selectedVariant?.id === variant.id;
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      onClick={() => setSelectedVariant(variant)}
+                      className={`min-h-[48px] px-3.5 py-2.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors ${
+                        isSelected
+                          ? 'border-emerald-800 bg-emerald-50/70 text-emerald-950'
+                          : 'border-zinc-200 bg-white text-zinc-800 hover:border-zinc-400'
+                      }`}
+                    >
+                      <span className="text-sm font-medium flex items-center gap-2 truncate">
+                        {isSelected && (
+                          <Check className="w-4 h-4 text-emerald-800 shrink-0" />
+                        )}
+                        <span className="truncate">{variant.name}</span>
+                      </span>
+                      <span className="font-mono text-xs text-zinc-700 tabular-nums shrink-0">
+                        ${variant.price.toFixed(2)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {item.modifierGroups && item.modifierGroups.length > 0 && (
             <div className="space-y-5">
               {item.modifierGroups.map((group) => {
@@ -158,7 +227,9 @@ export function ModifierModal({
                         {group.name}
                       </h3>
                       <span className="text-xs text-zinc-500">
-                        {group.required ? 'Required · Choose 1' : 'Optional'}
+                        {group.required
+                          ? `Required · Min ${group.minSelect ?? 1}`
+                          : `Optional${group.maxSelect ? ` · Max ${group.maxSelect}` : ''}`}
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2.5">
@@ -169,7 +240,12 @@ export function ModifierModal({
                             key={opt.id}
                             type="button"
                             onClick={() =>
-                              toggleOption(group.id, group.multiSelect, opt)
+                              toggleOption(
+                                group.id,
+                                group.multiSelect,
+                                group.maxSelect,
+                                opt,
+                              )
                             }
                             className={`min-h-[48px] px-3.5 py-2.5 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors ${
                               isSelected
@@ -313,10 +389,15 @@ export function ModifierModal({
 
           <button
             type="button"
+            disabled={Boolean(missingRequiredGroup)}
             onClick={handleConfirm}
-            className="min-h-[48px] px-6 py-2.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 active:scale-[0.99] text-white text-sm font-semibold transition-all flex items-center gap-3 whitespace-nowrap"
+            className="min-h-[48px] px-6 py-2.5 rounded-lg bg-emerald-900 hover:bg-emerald-800 disabled:bg-zinc-300 active:scale-[0.99] text-white text-sm font-semibold transition-all flex items-center gap-3 whitespace-nowrap"
           >
-            <span>Add to Ticket</span>
+            <span>
+              {missingRequiredGroup
+                ? `Select ${missingRequiredGroup.name}`
+                : 'Add to Ticket'}
+            </span>
             <span className="font-mono tabular-nums">
               ${lineTotal.toFixed(2)}
             </span>

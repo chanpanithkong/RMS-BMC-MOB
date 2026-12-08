@@ -1,6 +1,0 @@
-{
-  "name": "RMS-BMC Waiter Tablet",
-  "description": "Tablet point-of-sale workspace and exportable Flutter waiter application for the RMS-BMC Restaurant Management System.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

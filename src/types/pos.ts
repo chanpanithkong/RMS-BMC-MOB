@@ -1,6 +1,6 @@
-export type AppView = 'floor' | 'order' | 'kitchen' | 'flutter';
+export type AppView = 'floor' | 'order' | 'kitchen';
 
-export type DiningZone = 'Main Dining' | 'Terrace' | 'Private Room';
+export type DiningZone = string;
 
 export type TableStatus =
   | 'open'
@@ -11,19 +11,21 @@ export type TableStatus =
 
 export type CourseType = 'Drinks' | 'Starters' | 'Mains' | 'Desserts';
 
-export type MenuCategory =
-  | 'Starters'
-  | 'Mains'
-  | 'Sides'
-  | 'Desserts'
-  | 'Drinks';
+export type MenuCategory = string;
 
 export type TicketStatus = 'queued' | 'preparing' | 'ready' | 'served';
 
 export interface WaiterStaff {
   id: string;
+  username: string;
   name: string;
   role: string;
+  roles?: string[];
+  permissions?: string[];
+  branchId?: string;
+  branchName?: string;
+  businessDate?: string;
+  restaurantName?: string;
   section: DiningZone;
   pin: string;
   initials: string;
@@ -40,20 +42,38 @@ export interface ModifierGroup {
   name: string;
   required: boolean;
   multiSelect: boolean;
+  minSelect?: number;
+  maxSelect?: number;
   options: ModifierOption[];
+}
+
+export interface MenuVariantOption {
+  id: string;
+  name: string;
+  price: number;
+  regularPrice?: number;
+  priceList?: string;
 }
 
 export interface MenuItem {
   id: string;
+  variantId?: string;
+  variants?: MenuVariantOption[];
   sku: string;
   name: string;
+  nameKm?: string;
   category: MenuCategory;
+  categoryId?: string;
+  stationCode?: string | null;
   defaultCourse: CourseType;
   price: number;
+  regularPrice?: number;
+  priceList?: string;
   prepMinutes: number;
   description: string;
   dietary?: string;
   available: boolean;
+  unavailableReason?: string | null;
   imageUrl?: string;
   modifierGroups?: ModifierGroup[];
 }
@@ -61,6 +81,8 @@ export interface MenuItem {
 export interface OrderLineItem {
   lineId: string;
   menuItemId: string;
+  variantId?: string;
+  variantName?: string;
   name: string;
   unitPrice: number;
   quantity: number;
@@ -69,11 +91,15 @@ export interface OrderLineItem {
   selectedModifiers: ModifierOption[];
   notes: string;
   holdCourse: boolean;
+  itemStatus?: string;
 }
 
 export interface KitchenTicket {
   id: string;
   ticketNumber: string;
+  orderId?: string;
+  orderNo?: string;
+  stationCode?: string;
   tableId: string;
   tableNumber: string;
   waiterName: string;
@@ -88,21 +114,63 @@ export interface DiningTable {
   id: string;
   number: string;
   zone: DiningZone;
+  diningAreaId?: string;
   capacity: number;
   guests: number;
   status: TableStatus;
+  rawServiceState?: string;
+  isOutOfService?: boolean;
+  outOfServiceReason?: string | null;
+  openOrderId?: string | null;
+  openOrderTotal?: number | null;
+  version?: number;
   assignedWaiterId: string | null;
   seatedAt: string | null;
   draftItems: OrderLineItem[];
 }
 
+export interface OrderTotalsSummary {
+  gross: number;
+  discountTotal: number;
+  subtotal: number;
+  serviceCharge: number;
+  tax: number;
+  grandTotal: number;
+  paid: number;
+  balance: number;
+  currency: string;
+}
+
+export interface LiveOrderSummary {
+  id: string;
+  orderNo: string;
+  version: number;
+  tableId: string | null;
+  tableCode: string | null;
+  orderStatus: string;
+  kitchenStatus: string;
+  paymentStatus: string;
+  items: OrderLineItem[];
+  totals: OrderTotalsSummary;
+}
+
 export interface RmsApiConfig {
-  appName: string;
   baseUrl: string;
+  wsOrigin: string;
+  webAppUrl: string;
+  loginEndpoint: string;
   pinLoginEndpoint: string;
+  meEndpoint: string;
+  diningAreasEndpoint: string;
   tablesEndpoint: string;
+  seatTableEndpoint: string;
+  tableStateEndpoint: string;
   menuEndpoint: string;
   ordersEndpoint: string;
+  orderItemsEndpoint: string;
+  sendOrderEndpoint: string;
+  serveOrderEndpoint: string;
+  kitchenStationsEndpoint: string;
   ticketStatusEndpoint: string;
   taxRatePercent: number;
   serviceChargePercent: number;
